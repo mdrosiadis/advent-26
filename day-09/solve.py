@@ -1,7 +1,8 @@
+from itertools import product
 
 grid = []
 
-with open("1.in") as f:
+with open("example.in") as f:
     for line in f:
         line = line.strip()
         grid.append(list(line))
@@ -17,26 +18,18 @@ bottom = 2
 left = 3
 
 def get_neigs(r, c):
-    neighs = [None, None, None, None]
+    neighs = ["#"]*4
     if r-1 >= 0:
         neighs[top] = grid[r-1][c]
-    else:
-        neighs[top] = "#"
 
     if c+1 < W:
         neighs[right] = grid[r][c+1]
-    else:
-        neighs[right] = "#"
 
     if r+1 < H:
         neighs[bottom] = grid[r+1][c]
-    else:
-        neighs[bottom] = "#"
     
     if c-1 >= 0:
         neighs[left] = grid[r][c-1]
-    else:
-        neighs[left] = "#"
 
     return neighs
 
@@ -59,51 +52,57 @@ syms = "|-F7LJ"
 cost = [2, 3, 5, 7, 11, 13]
 
 added = []
+valids = {}
 
 
-while True:
-    count = 0
+def valid_syms_for_pos(pos, update=True):
+    r, c = pos
+    neighs = get_neigs(r, c)
 
-    for r in range(H):
-        for c in range(W):
+    if pos not in valids:
+        forced = set(list(syms))
+    else:
+        forced = valids[pos]
+
+    no = ""
+
+    if neighs[top] in "#-LJ":
+        no += "|LJ"
+    elif neighs[top] != ".":
+        forced.intersection_update(set(list("|LJ")))
+
+
+    if neighs[bottom] in "#-F7":
+        no += "|F7"
+    elif neighs[bottom] != ".":
+        forced.intersection_update(set(list("|F7")))
+
+    if neighs[right] in "#|FL":
+        no += "-FL"
+    elif neighs[right] != ".":
+        forced.intersection_update(set(list("-FL")))
+
+    if neighs[left] in "#|7J":
+        no += "-7J"
+    elif neighs[left] != ".":
+        forced.intersection_update(set(list("-7J")))
+
+    no = set(no)
+    if update:
+        valids[pos] = forced-no
+
+    return list(forced-no)
+
+
+def fill_forced():
+    while True:
+        count = 0
+
+        for r, c in product(range(H), range(W)):
             item = grid[r][c]
             if item != ".":
                 continue
-
-            # my_syms = list(syms)
-            neighs = get_neigs(r, c)
-
-            forced = set(list(syms))
-            no = ""
-
-            if neighs[top] in "#-LJ":
-                no += "|LJ"
-            elif neighs[top] != ".":
-                forced.intersection_update(set(list("|LJ")))
-
-
-            if neighs[bottom] in "#-F7":
-                no += "|F7"
-            elif neighs[bottom] != ".":
-                forced.intersection_update(set(list("|F7")))
-
-            if neighs[right] in "#|FL":
-                no += "-FL"
-            elif neighs[right] != ".":
-                forced.intersection_update(set(list("-FL")))
-
-            if neighs[left] in "#|7J":
-                no += "-7J"
-            elif neighs[left] != ".":
-                forced.intersection_update(set(list("-7J")))
-
-            # if len(forced) == 0:
-            #   forced = syms
-            # add more
-            no = set(no)
-            #forced = set(forced)
-
-            my_syms = list(forced-no)
+            my_syms = valid_syms_for_pos((r, c))
 
             if len(my_syms) == 1:
                 count += 1
@@ -111,15 +110,17 @@ while True:
                 added.append(((r, c), selected))
                 grid[r][c] = selected
 
-    if count == 0:
-        break
-    # print("added", count)
+        if count == 0:
+            break
 
+
+fill_forced()
 print_grid(grid)
 
-total = 0
-for r in range(H):
-    for c in range(W):
+
+def compute_score():
+    total = 0
+    for r, c in product(range(H), range(W)):
         item = grid[r][c]
 
         if item in ".#":
@@ -130,6 +131,231 @@ for r in range(H):
 
         total += score * factor
 
-print("Part 1", total)
+    return total
 
 
+print()
+print("Part 1", compute_score())
+
+# find top-left placed start
+start = (-1, -1)
+for r, c in product(range(H), range(W)):
+    item = grid[r][c]
+
+    if item not in ".#":
+        start = (r, c)
+        break
+
+
+
+syms = "|-F7LJ"
+DIRS = [
+    (bottom, top),
+    (right, left),
+    (right, bottom),
+    (bottom, left),
+    (right, top),
+    (left, top),
+]
+
+def get_dirs(s):
+    return list(DIRS[syms.index(s)])
+
+def is_valid(p):
+    return p[0] >= 0 and p[0] < H and p[1] >= 0 and p[1] < W
+
+def apply_dir(p, dir):
+    if dir == top:
+        return (p[0]-1, p[1])
+    elif dir == bottom:
+        return (p[0]+1, p[1])
+    elif dir == right:
+        return (p[0], p[1]+1)
+    else:
+        return (p[0], p[1]-1)
+
+
+def opposite(d):
+    return (d+2)%4
+
+
+def all_filled():
+    for row in grid:
+        if "." in row:
+            return False
+
+    return True
+
+
+S = [
+    # checkpoint: [(r, c), frm, remaining]
+]
+start_item = grid[start[0]][start[1]]
+start_dirs = get_dirs(start_item)
+prev_dir = opposite(start_dirs[1])
+cursor = start
+
+cant = {}
+def push_cant(p, s):
+    if p not in cant:
+        cant[p] = []
+
+    cant[p].append(s)
+
+
+dots = 0
+for row in grid:
+    dots += row.count(".")
+
+print("Dots", dots)
+
+# find conected regions 
+visited = {(r, c): False for r, c in product(range(H), range(W))}
+
+regions = [
+    # [[terminal1, terminal2], [next1, next2], [positions]]
+]
+for start in product(range(H), range(W)):
+    item = grid[start[0]][start[1]]
+    if item in "#.":
+        continue
+
+    if visited[start]:
+        continue
+
+
+    visited[start] = True
+    region = []
+    terminals = []
+    nexts = []
+    positions = [start]
+    # walk both ways and find terminals
+    dirs = get_dirs(item)
+    for dir in dirs:
+        cursor = start
+
+        # find next
+        while True:
+            new_cursor = apply_dir(cursor, dir)
+            nr, nc = new_cursor
+            new_item = grid[nr][nc]
+
+            if new_item == ".":
+                break
+
+            visited[new_cursor] = True
+            positions.append(new_cursor)
+            new_dirs = get_dirs(new_item)
+            new_dirs.remove(opposite(dir))
+            dir = new_dirs[0]
+            visited[new_cursor]
+            cursor = new_cursor
+
+        terminals.append(cursor)
+        nexts.append(new_cursor)
+
+    regions.append([terminals, nexts, positions])
+
+pos_region = {}
+for i, region in enumerate(regions):
+    for pos in region[2]:
+        pos_region[pos] = i
+
+from pprint import pprint
+
+print("Regions:", len(regions))
+
+def print_grid_colored(grid):
+    colors = [31, 32, 33, 34, 35]
+    for r, row in enumerate(grid):
+        for c, item in enumerate(row):
+            term = False
+            if item in ".#":
+                cid = 39
+            else:
+                reg_i = pos_region[(r, c)]
+                if (r, c) in regions[reg_i][0]:
+                    term = True
+                cid = colors[reg_i % len(colors)]
+
+            print(f"\033[{cid}m", end="")
+            if term:
+                print("\033[1m", end="")
+            print(item, end="")
+            print("\033[0m", end="")
+            print("\033[39m", end="")
+            print("\033[49m", end="")
+        print()
+
+print_grid_colored(grid)
+
+def dist(a, b):
+    return abs(a[0]-b[0]) + abs(a[1] - b[1])
+
+# find regions with adjacent terminals
+gg = 0
+for region in regions:
+    terms, nexts, pp = region
+    # if len(terms) == 2 and dist(*terms) in (1, 2, 3):
+    #     print(terms)
+
+    if dist(*nexts) == 1:
+        gg += 1
+        print("-----------")
+        for nxt in nexts:
+            print(nxt, valid_syms_for_pos(nxt))
+
+
+print(gg)
+
+
+
+
+
+if False:
+    while True:
+        # print_grid(grid)
+        while True:
+            item = grid[cursor[0]][cursor[1]]
+            # print(cursor, item)
+
+            if item == "." or (cursor == start and len(S) > 0):
+                break
+
+            dirs = get_dirs(item)
+            dirs.remove(opposite(prev_dir))
+
+            cursor = apply_dir(cursor, dirs[0])
+            prev_dir = dirs[0]
+
+
+        if cursor == start:
+            if all_filled():
+                break
+            else:
+                cursor, prev_dir, valid_syms = S.pop()
+
+
+        else:
+            valid_syms = valid_syms_for_pos(cursor)
+
+        # print(cant)
+        while len(valid_syms) == 0:
+            r, c = cursor
+            if grid[r][c] != ".":
+                push_cant(cursor, grid[r][c])
+            grid[r][c] = "."
+            cursor, prev_dir, valid_syms = S.pop()
+
+        print(len(S))
+        nxt = valid_syms[0]
+        S.append([cursor, prev_dir, valid_syms[1:]])
+
+        r, c = cursor
+        grid[r][c] = valid_syms[0]
+
+
+    print()
+    print_grid(grid)
+    print()
+    # print("Part 2", compute_score())
